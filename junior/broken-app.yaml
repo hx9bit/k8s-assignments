@@ -1,0 +1,77 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: greeting-config
+  namespace: interview-app
+data:
+  GREETING_MSG: "Hello from k3d Junior DevOps!"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: greeting-api
+  namespace: interview-app
+  labels:
+    app: greeting-api
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: greeting-api
+  template:
+    metadata:
+      labels:
+        app: greeting-api
+    spec:
+      containers:
+        - name: greeting-api
+          # BUG 1: Invalid image tag -> ImagePullBackOff
+          image: hashicorp/http-echo:0.2.3-bad
+          args:
+            - "-text=$(GREETING_MSG)"
+          env:
+            # BUG 2a: Key 'GREETING_MESSAGE' does not exist in ConfigMap 'greeting-config' (key is GREETING_MSG)
+            - name: GREETING_MSG
+              valueFrom:
+                configMapKeyRef:
+                  name: greeting-config
+                  key: GREETING_MESSAGE
+            # BUG 2b: Secret 'greeting-secret' does not exist -> CreateContainerConfigError
+            - name: API_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: greeting-secret
+                  key: token
+          ports:
+            # BUG 4: http-echo listens on 5678 by default unless -listen=:8080 is passed
+            - containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 8080
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "64Mi"
+            limits:
+              cpu: "200m"
+              memory: "128Mi"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: greeting-svc
+  namespace: interview-app
+spec:
+  type: ClusterIP
+  selector:
+    # BUG 3: Mismatches Deployment pod label 'app: greeting-api' -> no Endpoints
+    app: greeting-web
+  ports:
+    - name: http
+      protocol: TCP
+      port: 8080
+      targetPort: 8080
+
