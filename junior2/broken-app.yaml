@@ -1,0 +1,133 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: greeter-prod
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: greeter-sa
+  namespace: greeter-prod
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: greeter-secrets
+  namespace: greeter-prod
+type: Opaque
+stringData:
+  token: "dev-secret-value"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: greeter-config
+  namespace: greeter-prod
+data:
+  APP_PORT: "8080"
+  GREETING_PREFIX: "Hello from k3d"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: greeter
+  namespace: greeter-prod
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: greeter
+      tier: api
+  template:
+    metadata:
+      labels:
+        app: greeter
+        tier: api
+    spec:
+      serviceAccountName: greeter-sa
+      containers:
+        - name: greeter
+          image: greeter-reg:5050/greeter:v1.2.1
+          ports:
+            - containerPort: 8080
+              name: http
+          envFrom:
+            - configMapRef:
+                name: greeter-config
+          env:
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: GREETING_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: greeter-secrets
+                  key: GREETING_TOKEN
+          args:
+            - "-listen=:$(APP_PORT)"
+            - "-text=$(GREETING_PREFIX) $(POD_NAME)"
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: 9090
+            initialDelaySeconds: 2
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "250m"
+              memory: "256Mi"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: greeter-svc
+  namespace: greeter-prod
+spec:
+  selector:
+    app: greeter
+    tier: web
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8081
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: greeter-ing
+  namespace: greeter-prod
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: web
+spec:
+  rules:
+    - host: greeter.localtest.me
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: greeter-svc
+                port:
+                  number: 80
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: greeter-deny-ingress
+  namespace: greeter-prod
+spec:
+  podSelector:
+    matchLabels:
+      app: greeter
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: wrong-proxy

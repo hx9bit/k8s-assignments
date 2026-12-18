@@ -2,11 +2,12 @@
 
 | Assignment | Time | Goal |
 | --- | --- | --- |
-| [Junior · Fix & Ship the Greeting Service](#junior--fix--ship-the-greeting-service) | 45 minutes after setup | Diagnose a broken Kubernetes deployment and demonstrate that the service recovers from a pod failure. |
+| [Junior 1 · Fix & Ship the Greeting Service](#junior-1--fix--ship-the-greeting-service) | 45 minutes after setup | Diagnose a broken Kubernetes deployment and demonstrate that the service recovers from a pod failure. |
+| [Junior 2 · Restore the Greeter](#junior-2--restore-the-greeter) | 45 minutes after setup | Restore external HTTP traffic through Traefik while restricting pod ingress. |
 
-## Junior · Fix & Ship the Greeting Service
+## Junior 1 · Fix & Ship the Greeting Service
 
-Run a small HTTP service on a local Kubernetes cluster using k3d. The [starter YAML](junior/broken-app.yaml) contains a ConfigMap, Deployment, and ClusterIP Service. The application is intentionally broken. The [assignment brief](junior/assignment.prompt.md) includes the grading rubric and troubleshooting hints.
+Run a small HTTP service on a local Kubernetes cluster using k3d. The [starter YAML](junior1/broken-app.yaml) contains a ConfigMap, Deployment, and ClusterIP Service. The application is intentionally broken. The [assignment brief](junior1/assignment.prompt.md) includes the grading rubric and troubleshooting hints.
 
 ### Prerequisites
 
@@ -23,12 +24,12 @@ kubectl version --client
 
 ### Set up the environment
 
-> **Reset warning** — [setup-k3d.sh](junior/setup-k3d.sh) deletes and recreates any existing cluster named `devops-junior-eval`, registry named `junior-eval-registry`, and Docker network named `k3d-junior-eval-net`. It also switches your active kubectl context. Use a local machine where these resources are disposable.
+> **Reset warning** — [setup-k3d.sh](junior1/setup-k3d.sh) deletes and recreates any existing cluster named `devops-junior-eval`, registry named `junior-eval-registry`, and Docker network named `k3d-junior-eval-net`. It also switches your active kubectl context. Use a local machine where these resources are disposable.
 
-From the repository root, run the following commands. Stay in `junior/` for the rest of the exercise.
+From the repository root, run the following commands. Stay in `junior1/` for the rest of the exercise.
 
 ```bash
-cd junior
+cd junior1
 bash setup-k3d.sh
 kubectl config current-context
 kubectl get nodes
@@ -41,7 +42,7 @@ Confirm the context is `k3d-devops-junior-eval` and both nodes are Ready. The sc
 
 The bundled [terminal recorder](terminal-record/README.md) requires Linux, Bash, Python 3.11+ and an interactive terminal. Agree on recording and sharing with the candidate first. Commands, output and echoed input can include sensitive data, even when commands start with a space. Use dummy credentials and avoid printing Secret contents.
 
-Run these commands from `junior/` **after setup**. Keep this terminal open. The outer shell remembers the private directory for this attempt.
+Run these commands from your chosen assignment directory **after setup**. Keep this terminal open. The outer shell remembers the private directory for this attempt.
 
 ```bash
 python3 --version
@@ -112,7 +113,7 @@ Submit the complete `solution.yaml` and show the three healthy replicas and succ
 
 ### Stop recording and generate the evaluation prompt
 
-After the final checks, type `exit` or press Ctrl+D once to return to the original shell. From `junior/`, combine the [evaluation instructions](junior/evaluation.prompt.md) with this attempt's recordings in numerical order.
+After the final checks, type `exit` or press Ctrl+D once to return to the original shell. From the same assignment directory, combine its evaluation instructions ([Junior 1](junior1/evaluation.prompt.md) or [Junior 2](junior2/evaluation.prompt.md)) with this attempt's recordings in numerical order.
 
 ```bash
 (
@@ -126,7 +127,7 @@ After the final checks, type `exit` or press Ctrl+D once to return to the origin
 
 The command creates a local prompt, including the full logs. It uploads nothing. If generation fails, fix the reported error and regenerate before using the file. Review and redact `review.md` before sharing it with an approved evaluator. Include a sanitized copy of `solution.yaml` and brief debrief notes so the reviewer can assess work outside the terminal.
 
-The prompt asks for a timeline of decisions, checks against each deliverable, a score using the 10-point rubric, and specific feedback. Missing evidence should lead to follow-up questions. Keep recordings private and remove them when the review is complete according to your retention policy.
+The prompt asks for a timeline of decisions, checks against each deliverable, a score using the assignment rubric (10 points for Junior 1 or 100 for Junior 2), and specific feedback. Missing evidence should lead to follow-up questions. Keep recordings private and remove them when the review is complete according to your retention policy.
 
 ### Clean up
 
@@ -140,3 +141,52 @@ docker network rm k3d-junior-eval-net
 ```
 
 Check `kubectl config current-context` before working on another cluster.
+
+## Junior 2 · Restore the Greeter
+
+This independent junior-to-mid exercise covers pod startup, Service routing,
+Ingress and NetworkPolicy. Read the [brief and scoring rubric](junior2/assignment.prompt.md)
+and inspect the [starter manifest](junior2/broken-app.yaml).
+
+Use the [same prerequisites](#prerequisites) plus curl. Junior 2 uses free
+TCP ports **5050** and **8080** in place of the Junior 1 ports.
+
+> **Reset warning** — [Setup](junior2/setup-k3d.sh) replaces the local
+> `greeter-lab` cluster and `greeter-reg` registry and switches kubectl
+> context. Use disposable resources only.
+
+From the repository root, run
+
+```bash
+cd junior2
+bash setup-k3d.sh
+kubectl config current-context
+kubectl get nodes
+```
+
+Wait for **Setup complete**, context `k3d-greeter-lab` and a Ready node.
+Setup seeds the registry, waits for CoreDNS and Traefik and applies the
+broken workload in `greeter-prod`. Resolve setup errors before starting.
+
+Follow the [recording steps](#start-recording-before-the-first-diagnostic-command)
+from `junior2/`. Start the timer and run
+
+```bash
+cp broken-app.yaml solution.yaml
+kubectl -n greeter-prod get deployment,pods,svc,endpointslices,ingress,networkpolicy
+```
+
+Work through the [Junior 2 acceptance checks](junior2/assignment.prompt.md#acceptance-checks).
+Submit `solution.yaml` and your incident note. Follow the
+[evaluation steps](#stop-recording-and-generate-the-evaluation-prompt)
+from `junior2/` to use its 100-point rubric.
+
+After review, delete the lab and check your context. Skip the registry
+deletion if k3d already removed it.
+
+```bash
+k3d cluster delete greeter-lab
+k3d registry list
+k3d registry delete greeter-reg
+kubectl config current-context
+```
